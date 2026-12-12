@@ -434,7 +434,9 @@ public sealed class KmsProtocolTests
   {
     using var content = new BlockingContent();
     using var handler = new ProtocolHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content }));
-    using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(50) };
+    // The operation timer starts before cold JSON serialization and JIT. Reach the
+    // blocked body even on a busy runner, still well inside the five-second guard.
+    using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(1) };
     using var client = new InfisicalClient(Settings, http);
     Task operation = login
       ? client.Auth().UniversalAuth().LoginAsync("id", "secret")
