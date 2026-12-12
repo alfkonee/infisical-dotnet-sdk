@@ -148,6 +148,25 @@ public sealed class KmsProtocolTests
   }
 
   [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task Repeated_key_objects_cannot_override_protection_metadata(bool allowMissing)
+  {
+    var first = MetadataWithoutProtection();
+    first["hasDeleteProtection"] = false;
+    var last = MetadataWithoutProtection();
+    if (!allowMissing) last["hasDeleteProtection"] = true;
+    var body = new Dictionary<string, object> { ["key"] = first, ["Key"] = last };
+    using var handler = new ProtocolHandler((_, _) => Task.FromResult(Json(body)));
+    using var http = new HttpClient(handler);
+    using var api = new ApiClient(http, Settings.HostUri, Token);
+    var client = new Client.KmsClient(api);
+
+    await Assert.ThrowsAsync<InfisicalSensitiveOperationException>(() =>
+      client.GetKeyAsync(KeyId, allowMissing, CancellationToken.None));
+  }
+
+  [Theory]
   [InlineData("null")]
   [InlineData("0")]
   [InlineData("\"true\"")]

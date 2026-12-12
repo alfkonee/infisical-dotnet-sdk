@@ -73,8 +73,18 @@ public sealed class KmsVerifyMacResponse
 
 public sealed class KmsGetKeyResponse
 {
+  private readonly KmsKeyMetadata? _key;
+
   [JsonPropertyName("key"), JsonRequired]
-  public KmsKeyMetadata Key { get; init; } = null!;
+  public KmsKeyMetadata Key
+  {
+    get => _key!;
+    init
+    {
+      if (_key is not null || value is null) throw new System.Text.Json.JsonException();
+      _key = value;
+    }
+  }
 }
 
 /// <summary>Public key metadata only; this model never contains raw key material.</summary>
