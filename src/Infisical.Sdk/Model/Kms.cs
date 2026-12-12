@@ -73,8 +73,18 @@ public sealed class KmsVerifyMacResponse
 
 public sealed class KmsGetKeyResponse
 {
+  private readonly KmsKeyMetadata? _key;
+
   [JsonPropertyName("key"), JsonRequired]
-  public KmsKeyMetadata Key { get; init; } = null!;
+  public KmsKeyMetadata Key
+  {
+    get => _key!;
+    init
+    {
+      if (_key is not null || value is null) throw new System.Text.Json.JsonException();
+      _key = value;
+    }
+  }
 }
 
 /// <summary>Public key metadata only; this model never contains raw key material.</summary>
@@ -107,8 +117,21 @@ public sealed class KmsKeyMetadata
   [JsonPropertyName("isExportable"), JsonRequired]
   public bool IsExportable { get; init; }
 
+  /// <summary>True only when the server explicitly reports protection.</summary>
   [JsonPropertyName("hasDeleteProtection"), JsonRequired]
-  public bool HasDeleteProtection { get; init; }
+  public bool HasDeleteProtection
+  {
+    get => ReportedDeleteProtection == true;
+    init
+    {
+      if (ReportedDeleteProtection.HasValue) throw new System.Text.Json.JsonException();
+      ReportedDeleteProtection = value;
+    }
+  }
+
+  /// <summary>Null only if the caller allowed an omitted field and the server omitted it.</summary>
+  [JsonIgnore]
+  public bool? ReportedDeleteProtection { get; private set; }
 
   /// <summary>encrypt-decrypt, sign-verify, or generate-verify-mac.</summary>
   [JsonPropertyName("keyUsage"), JsonRequired]

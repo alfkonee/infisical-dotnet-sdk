@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Infisical.Sdk.Api;
 using Infisical.Sdk.Model;
 
@@ -64,7 +66,15 @@ public sealed class KmsClient
         && IsMacAlgorithm(response.MacAlgorithm));
   }
 
-  public Task<KmsGetKeyResponse> GetKeyAsync(string keyId, CancellationToken cancellationToken = default)
+  public Task<KmsGetKeyResponse> GetKeyAsync(string keyId, CancellationToken cancellationToken = default) =>
+    GetKeyAsync(keyId, false, cancellationToken);
+
+  /// <summary>
+  /// Read key metadata. A caller supporting servers that omit hasDeleteProtection can opt in per
+  /// request and check ReportedDeleteProtection. An explicit null or malformed field is rejected.
+  /// </summary>
+  public Task<KmsGetKeyResponse> GetKeyAsync(
+    string keyId, bool allowUnreportedDeleteProtection, CancellationToken cancellationToken)
   {
     ValidateKeyId(keyId);
     return _apiClient.SendSensitiveAsync<object?, KmsGetKeyResponse>(
@@ -75,8 +85,22 @@ public sealed class KmsClient
         && !string.IsNullOrWhiteSpace(response.Key.OrgId)
         && !string.IsNullOrWhiteSpace(response.Key.KeyUsage)
         && !string.IsNullOrWhiteSpace(response.Key.Algorithm)
-        && response.Key.Version > 0);
+        && response.Key.Version > 0,
+      responseOptions: allowUnreportedDeleteProtection ? LegacyKeyMetadataOptions.Value : null);
   }
+
+  // Keep the public DTO and every other request strict. Only presence changes for this one
+  // field. Its converter still requires a JSON boolean whenever the property is present.
+  private static readonly Lazy<JsonSerializerOptions> LegacyKeyMetadataOptions = new(() =>
+  {
+    var resolver = new DefaultJsonTypeInfoResolver();
+    resolver.Modifiers.Add(type =>
+    {
+      if (type.Type == typeof(KmsKeyMetadata))
+        type.Properties.Single(property => property.Name == "hasDeleteProtection").IsRequired = false;
+    });
+    return new JsonSerializerOptions { PropertyNameCaseInsensitive = true, TypeInfoResolver = resolver };
+  });
 
   private static void ValidateKeyId(string keyId)
   {

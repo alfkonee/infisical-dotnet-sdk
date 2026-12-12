@@ -114,16 +114,17 @@ namespace Infisical.Sdk.Api
 
     internal async Task<TResponse> SendSensitiveAsync<TRequest, TResponse>(
       HttpMethod method, string url, TRequest requestBody, CancellationToken cancellationToken,
-      Func<TResponse, bool> validateResponse, bool retry = true)
+      Func<TResponse, bool> validateResponse, bool retry = true, JsonSerializerOptions? responseOptions = null)
     {
       var response = await SendForResponseAsync<TRequest, TResponse>(
-        method, url, requestBody, true, true, retry, cancellationToken, validateResponse).ConfigureAwait(false);
+        method, url, requestBody, true, true, retry, cancellationToken, validateResponse, responseOptions).ConfigureAwait(false);
       return response.Value!;
     }
 
     private async Task<ApiResponse<TResponse>> SendForResponseAsync<TRequest, TResponse>(
       HttpMethod method, string url, TRequest requestBody, bool omitNullValues, bool sensitive,
-      bool retry, CancellationToken cancellationToken, Func<TResponse, bool>? validateResponse = null)
+      bool retry, CancellationToken cancellationToken, Func<TResponse, bool>? validateResponse = null,
+      JsonSerializerOptions? responseOptions = null)
     {
       System.Net.HttpStatusCode? statusCode = null;
       try
@@ -180,7 +181,7 @@ namespace Infisical.Sdk.Api
           }
           throw new HttpRequestException("Response body is null or empty");
         }
-        var result = JsonSerializer.Deserialize<TResponse>(responseContent, new JsonSerializerOptions
+        var result = JsonSerializer.Deserialize<TResponse>(responseContent, responseOptions ?? new JsonSerializerOptions
         {
           PropertyNameCaseInsensitive = true
         });
