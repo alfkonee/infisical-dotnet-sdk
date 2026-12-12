@@ -107,8 +107,21 @@ public sealed class KmsKeyMetadata
   [JsonPropertyName("isExportable"), JsonRequired]
   public bool IsExportable { get; init; }
 
+  /// <summary>True only when the server explicitly reports protection.</summary>
   [JsonPropertyName("hasDeleteProtection"), JsonRequired]
-  public bool HasDeleteProtection { get; init; }
+  public bool HasDeleteProtection
+  {
+    get => ReportedDeleteProtection == true;
+    init
+    {
+      if (ReportedDeleteProtection.HasValue) throw new System.Text.Json.JsonException();
+      ReportedDeleteProtection = value;
+    }
+  }
+
+  /// <summary>Null only if the caller allowed an omitted field and the server omitted it.</summary>
+  [JsonIgnore]
+  public bool? ReportedDeleteProtection { get; private set; }
 
   /// <summary>encrypt-decrypt, sign-verify, or generate-verify-mac.</summary>
   [JsonPropertyName("keyUsage"), JsonRequired]

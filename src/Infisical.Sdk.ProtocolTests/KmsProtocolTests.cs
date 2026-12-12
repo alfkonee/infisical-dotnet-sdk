@@ -110,6 +110,76 @@ public sealed class KmsProtocolTests
     Assert.Equal($"Bearer {Token}", request.Authorization);
   }
 
+  [Fact]
+  public async Task Allowing_an_omitted_protection_field_is_local_to_one_call()
+  {
+    var key = MetadataWithoutProtection();
+    using var handler = new ProtocolHandler((_, _) => Task.FromResult(Json(new { key })));
+    using var http = new HttpClient(handler);
+    using var api = new ApiClient(http, Settings.HostUri, Token);
+    var client = new Client.KmsClient(api);
+
+    await Assert.ThrowsAsync<InfisicalSensitiveOperationException>(() => client.GetKeyAsync(KeyId));
+    var result = await client.GetKeyAsync(KeyId, true, CancellationToken.None);
+    Assert.Null(result.Key.ReportedDeleteProtection);
+    Assert.False(result.Key.HasDeleteProtection);
+    await Assert.ThrowsAsync<InfisicalSensitiveOperationException>(() => client.GetKeyAsync(KeyId));
+    Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KmsKeyMetadata>(JsonSerializer.Serialize(key)));
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task Explicit_protection_values_are_preserved_in_both_modes(bool reported)
+  {
+    var key = MetadataWithoutProtection();
+    key["hasDeleteProtection"] = reported;
+    using var handler = new ProtocolHandler((_, _) => Task.FromResult(Json(new { key })));
+    using var http = new HttpClient(handler);
+    using var api = new ApiClient(http, Settings.HostUri, Token);
+    var client = new Client.KmsClient(api);
+
+    foreach (var allowMissing in new[] { true, false })
+    {
+      var result = await client.GetKeyAsync(KeyId, allowMissing, CancellationToken.None);
+      Assert.Equal(reported, result.Key.ReportedDeleteProtection);
+      Assert.Equal(reported, result.Key.HasDeleteProtection);
+    }
+  }
+
+  [Theory]
+  [InlineData("null")]
+  [InlineData("0")]
+  [InlineData("\"true\"")]
+  [InlineData("duplicate")]
+  [InlineData("other-required-field-missing")]
+  public async Task Optional_presence_still_rejects_invalid_metadata(string scenario)
+  {
+    var key = MetadataWithoutProtection();
+    if (scenario == "other-required-field-missing") key.Remove("isExportable");
+    else if (scenario == "duplicate")
+    {
+      key["hasDeleteProtection"] = false;
+      key["HasDeleteProtection"] = true;
+    }
+    else key["hasDeleteProtection"] = JsonSerializer.Deserialize<JsonElement>(scenario);
+    using var handler = new ProtocolHandler((_, _) => Task.FromResult(Json(new { key })));
+    using var http = new HttpClient(handler);
+    using var api = new ApiClient(http, Settings.HostUri, Token);
+    var client = new Client.KmsClient(api);
+
+    await Assert.ThrowsAsync<InfisicalSensitiveOperationException>(() =>
+      client.GetKeyAsync(KeyId, true, CancellationToken.None));
+  }
+
+  private static Dictionary<string, object?> MetadataWithoutProtection() => new()
+  {
+    ["id"] = KeyId, ["name"] = "test-key", ["orgId"] = "test-org",
+    ["createdAt"] = "2026-09-01T00:00:00Z", ["updatedAt"] = "2026-09-02T00:00:00Z",
+    ["isDisabled"] = false, ["isExportable"] = false,
+    ["keyUsage"] = "encrypt-decrypt", ["algorithm"] = "aes-256-gcm", ["version"] = 2
+  };
+
   [Theory]
   [InlineData("")]
   [InlineData("not-a-uuid")]
