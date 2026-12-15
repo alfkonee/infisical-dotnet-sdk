@@ -22,10 +22,12 @@ public class UniversalAuth
     string clientId, string clientSecret, CancellationToken cancellationToken)
   {
     var loginRequest = new UniversalAuthLoginRequest(clientId, clientSecret);
+    // Infisical rejects an expired bearer before it evaluates the machine identity credentials.
     var response = await _apiClient.SendSensitiveAsync<UniversalAuthLoginRequest, UniversalAuthLoginResponse>(
       HttpMethod.Post, "/api/v1/auth/universal-auth/login", loginRequest, cancellationToken,
       static credential => !string.IsNullOrWhiteSpace(credential.AccessToken)
-        && string.Equals(credential.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase), retry: false).ConfigureAwait(false);
+        && string.Equals(credential.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase),
+      retry: false, includeAccessToken: false).ConfigureAwait(false);
     cancellationToken.ThrowIfCancellationRequested();
     _setAccessTokenFunc(response.AccessToken);
     return new MachineIdentityCredential(response.AccessToken, response.ExpiresIn, response.AccessTokenMaxTTL, response.TokenType);

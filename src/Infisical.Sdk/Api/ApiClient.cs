@@ -114,17 +114,19 @@ namespace Infisical.Sdk.Api
 
     internal async Task<TResponse> SendSensitiveAsync<TRequest, TResponse>(
       HttpMethod method, string url, TRequest requestBody, CancellationToken cancellationToken,
-      Func<TResponse, bool> validateResponse, bool retry = true, JsonSerializerOptions? responseOptions = null)
+      Func<TResponse, bool> validateResponse, bool retry = true, JsonSerializerOptions? responseOptions = null,
+      bool includeAccessToken = true)
     {
       var response = await SendForResponseAsync<TRequest, TResponse>(
-        method, url, requestBody, true, true, retry, cancellationToken, validateResponse, responseOptions).ConfigureAwait(false);
+        method, url, requestBody, true, true, retry, cancellationToken, validateResponse, responseOptions,
+        includeAccessToken).ConfigureAwait(false);
       return response.Value!;
     }
 
     private async Task<ApiResponse<TResponse>> SendForResponseAsync<TRequest, TResponse>(
       HttpMethod method, string url, TRequest requestBody, bool omitNullValues, bool sensitive,
       bool retry, CancellationToken cancellationToken, Func<TResponse, bool>? validateResponse = null,
-      JsonSerializerOptions? responseOptions = null)
+      JsonSerializerOptions? responseOptions = null, bool includeAccessToken = true)
     {
       System.Net.HttpStatusCode? statusCode = null;
       try
@@ -140,7 +142,7 @@ namespace Infisical.Sdk.Api
         timeoutSource?.CancelAfter(timeout);
         var operationToken = timeoutSource?.Token ?? cancellationToken;
         // One cryptographic operation must not change machine identities between retry attempts.
-        var accessToken = _accessToken;
+        var accessToken = includeAccessToken ? _accessToken : null;
         var jsonContent = method == HttpMethod.Get ? null : JsonSerializer.Serialize(requestBody,
           omitNullValues ? new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull } : null);
 
