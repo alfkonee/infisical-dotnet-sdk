@@ -15,6 +15,35 @@ public sealed class KmsProtocolTests
     .WithHostUri("https://kms.example.test/api/").Build();
 
   [Fact]
+  public async Task Universal_auth_relogin_omits_the_expired_bearer_and_replaces_it_for_subsequent_requests()
+  {
+    const string loginPath = "/api/v1/auth/universal-auth/login";
+    const string renewed = "renewed-test-token";
+    var logins = 0;
+    using var handler = new ProtocolHandler((request, _) =>
+    {
+      if (request.RequestUri!.AbsolutePath != loginPath)
+        return Task.FromResult(Json(new { ciphertext = "AQ==" }));
+      if (request.Headers.Authorization != null)
+        return Task.FromResult(Raw("jwt expired", HttpStatusCode.Forbidden));
+      return Task.FromResult(Json(new
+      {
+        accessToken = ++logins == 1 ? Token : renewed, expiresIn = 120, accessTokenMaxTTL = 120, tokenType = "Bearer"
+      }));
+    });
+    using var http = new HttpClient(handler);
+    using var client = new InfisicalClient(Settings, http);
+    var auth = client.Auth().UniversalAuth();
+    await auth.LoginAsync("identity-id", "identity-secret");
+    await auth.LoginAsync("identity-id", "identity-secret", CancellationToken.None);
+    await client.Kms().EncryptAsync(KeyId, new KmsEncryptRequest { Plaintext = "AA==" });
+
+    Assert.Equal(3, handler.Requests.Count);
+    AssertRequest(handler.Requests[1], loginPath, new { clientId = "identity-id", clientSecret = "identity-secret" }, null);
+    AssertRequest(handler.Requests[2], $"/api/v1/kms/keys/{KeyId}/encrypt", new { plaintext = "AA==" }, renewed);
+  }
+
+  [Fact]
   public async Task Universal_auth_encrypt_and_decrypt_preserve_exact_base64_and_bearer()
   {
     var plaintext = Convert.ToBase64String(new byte[] { 0, 255, 128, 1, 13, 10, 240 });
